@@ -193,7 +193,7 @@ var cfg=function(dayId,k){var d=DAYS.filter(function(x){return x.id===dayId})[0]
 /* ---------- 저장 ---------- */
 var KEY='ws_shoulder4_v1';
 var S=(function(){
-  var def={logs:{},body:[{d:START,w:57.4,m:26.9,f:16.7}],prefs:{auto:true,sound:true,vib:true,wake:true},timer:null,diet:{},cardio:{},wt:{},posture:{},goals:{p:120,k:2100,wp:24,wk:120}};
+  var def={logs:{},body:[{d:START,w:57.4,m:26.9,f:16.7}],prefs:{auto:true,sound:true,vib:true,wake:true,bg:true},timer:null,diet:{},cardio:{},wt:{},posture:{},goals:{p:120,k:2100,wp:24,wk:120}};
   try{var r=localStorage.getItem(KEY);if(r){var p=JSON.parse(r);for(var k in def){if(p[k]===undefined)p[k]=def[k]}for(var q in def.prefs){if(p.prefs[q]===undefined)p.prefs[q]=def.prefs[q]}return p}}catch(e){}
   return def;
 })();
@@ -637,10 +637,37 @@ function render(){
 
 /* ---------- 타이머 ---------- */
 var T=S.timer,tmo=null,beeps=[],beepSched=false,actx=null,flash=null,wake=null,baseTitle=document.title;
-function ensureAudio(){try{if(!actx){var C=window.AudioContext||window.webkitAudioContext;if(C)actx=new C()}if(actx&&actx.state==='suspended')actx.resume()}catch(e){}}
+/* iOS: 무음 스위치가 켜져 있어도 소리가 나게(지원 기기) */
+try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+function ensureAudio(){try{if(!actx){var C=window.AudioContext||window.webkitAudioContext;if(C)actx=new C()}if(actx&&actx.state==='suspended'){var pr=actx.resume();if(pr&&pr.then)pr.then(function(){if(T&&!T.done&&!beepSched&&!bgOn())scheduleBeeps((T.end-Date.now())/1000)}).catch(function(){})}}catch(e){}}
+/* 화면이 꺼지거나 다른 앱으로 가도 울리도록: "무음 + 끝에 삐삐삐"인 오디오 파일을 만들어 미디어로 재생.
+   미디어 재생은 잠금 화면·백그라운드에서도 계속돼요. 탭(사용자 동작) 안에서 시작해야 해요. */
+var bgAudio=null,bgUrl=null,bgPlaying=false;
+function bgOn(){return S.prefs.sound&&S.prefs.bg&&bgPlaying}
+function makeWav(sec){
+  var rate=8000,beepLen=0.22,gap=0.3,tail=1.2,n=Math.ceil((sec+tail)*rate),buf=new ArrayBuffer(44+n),v=new DataView(buf),i;
+  function str(o,t){for(var k=0;k<t.length;k++)v.setUint8(o+k,t.charCodeAt(k))}
+  str(0,'RIFF');v.setUint32(4,36+n,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,rate,true);v.setUint32(28,rate,true);v.setUint16(32,1,true);v.setUint16(34,8,true);str(36,'data');v.setUint32(40,n,true);
+  var d=new Uint8Array(buf,44);for(i=0;i<n;i++)d[i]=128;
+  [880,880,1175].forEach(function(f,b){var st=Math.floor((sec+b*gap)*rate),len=Math.floor(beepLen*rate);
+    for(var j=0;j<len&&st+j<n;j++){var env=Math.min(1,j/80,(len-j)/160);d[st+j]=128+Math.round(110*env*Math.sin(2*Math.PI*f*j/rate))}});
+  return new Blob([buf],{type:'audio/wav'});
+}
+function bgStart(sec){
+  bgStop();if(!S.prefs.sound||!S.prefs.bg||sec<=0)return;
+  try{
+    if(!bgAudio){bgAudio=new Audio();bgAudio.preload='auto';bgAudio.addEventListener('ended',function(){bgPlaying=false})}
+    bgUrl=URL.createObjectURL(makeWav(sec));bgAudio.src=bgUrl;bgPlaying=true;
+    var pr=bgAudio.play();
+    if(pr&&pr.catch)pr.catch(function(){bgPlaying=false;if(T&&!T.done)scheduleBeeps((T.end-Date.now())/1000)});
+    try{if(navigator.mediaSession&&window.MediaMetadata)navigator.mediaSession.metadata=new MediaMetadata({title:'휴식 타이머',artist:'어깨삼두 4주'})}catch(e){}
+  }catch(e){bgPlaying=false}
+}
+function bgStop(){bgPlaying=false;if(bgAudio){try{bgAudio.pause()}catch(e){}}if(bgUrl){try{URL.revokeObjectURL(bgUrl)}catch(e){}bgUrl=null}}
 function tone(at,f){var o=actx.createOscillator(),g=actx.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(0.0001,at);g.gain.exponentialRampToValueAtTime(0.4,at+0.02);g.gain.exponentialRampToValueAtTime(0.0001,at+0.22);o.connect(g);g.connect(actx.destination);o.start(at);o.stop(at+0.25);return o}
 function cancelBeeps(){beeps.forEach(function(o){try{o.stop()}catch(e){}});beeps=[];beepSched=false}
-function scheduleBeeps(sec){cancelBeeps();if(!S.prefs.sound||!actx||actx.state!=='running')return;try{var t0=actx.currentTime+sec;[880,880,1175].forEach(function(f,i){beeps.push(tone(t0+i*0.3,f))});beepSched=true}catch(e){beepSched=false}}
+function scheduleBeeps(sec){cancelBeeps();if(!S.prefs.sound||bgOn()||!actx||actx.state!=='running')return;try{var t0=actx.currentTime+sec;[880,880,1175].forEach(function(f,i){beeps.push(tone(t0+i*0.3,f))});beepSched=true}catch(e){beepSched=false}}
 function playNow(){if(!S.prefs.sound)return;try{ensureAudio();if(actx&&actx.state==='running'){var t=actx.currentTime+0.02;[880,880,1175].forEach(function(f,i){tone(t+i*0.3,f)})}}catch(e){}}
 function notifySupported(){return typeof window.Notification!=='undefined'}
 function notifyState(){if(!notifySupported())return 'none';try{return Notification.permission}catch(e){return 'none'}}
@@ -655,23 +682,23 @@ function toast(msg){var t=$('#toast');t.textContent=msg;t.hidden=false;clearTime
 
 function startTimer(sec,label){
   ensureAudio();T={end:Date.now()+sec*1000,total:sec,label:label||'휴식',done:false};S.timer=T;save();
-  scheduleBeeps(sec);arm();requestWake();stopFlash();pillState();if(sheetKind==='timer')openTimerSheet();
+  bgStart(sec);scheduleBeeps(sec);arm();requestWake();stopFlash();pillState();if(sheetKind==='timer')openTimerSheet();
 }
 function arm(){clearTimeout(tmo);if(!T||T.done)return;tmo=setTimeout(check,Math.max(0,T.end-Date.now()))}
 function check(){if(!T||T.done)return;if(Date.now()>=T.end-40)finishTimer();else arm()}
 function finishTimer(){
   T.done=true;S.timer=T;save();
   try{if(S.prefs.vib&&navigator.vibrate)navigator.vibrate([400,150,400,150,700])}catch(e){}
-  if(!beepSched)playNow();
+  if(!beepSched&&!bgOn())playNow();
   sysNotify('휴식 끝',T.label+' · 다음 세트 시작하세요');
   startFlash();pillState();if(sheetKind==='timer')openTimerSheet();
 }
 function adjTimer(d){
   if(!T||T.done)return;T.end+=d*1000;T.total=Math.max(5,T.total+d);
   if(T.end<=Date.now()){finishTimer();return}
-  S.timer=T;save();scheduleBeeps((T.end-Date.now())/1000);arm();updateTimerUI();
+  S.timer=T;save();var lf=(T.end-Date.now())/1000;bgStart(lf);scheduleBeeps(lf);arm();updateTimerUI();
 }
-function stopTimer(){clearTimeout(tmo);cancelBeeps();stopFlash();T=null;S.timer=null;save();pillState();if(sheetKind==='timer')openTimerSheet()}
+function stopTimer(){clearTimeout(tmo);cancelBeeps();bgStop();stopFlash();T=null;S.timer=null;save();pillState();if(sheetKind==='timer')openTimerSheet()}
 
 function pillState(){
   var p=$('#pill');if(!T){p.hidden=true;return}
@@ -711,7 +738,8 @@ function openSettings(){
   var h='<h2>설정</h2><p class="lead">타이머와 알림</p>'+
    switchHTML('auto','세트 체크하면 휴식 자동 시작','운동별 휴식 시간으로 시작해요.')+
    switchHTML('sound','종료 소리','휴식이 끝나면 세 번 울려요.')+
-   switchHTML('vib','진동','지원하는 기기에서만 동작해요.')+
+   switchHTML('bg','화면이 꺼져도 울리기','휴식 중 무음 오디오를 재생해 잠금 화면에서도 울려요. 듣던 음악이 잠깐 멈출 수 있어요.')+
+   switchHTML('vib','진동','안드로이드만 돼요. 아이폰은 지원하지 않아요.')+
    switchHTML('wake','운동 중 화면 켜두기','타이머가 도는 동안 화면이 꺼지지 않게 해요.')+
    '<div class="set-row"><div><b>시스템 알림</b><small id="nstate">'+nt+'</small></div>'+(ns==='default'?'<button class="btn pri" data-act="askNotify">허용</button>':'')+'</div>'+
    '<div class="set-row"><div><b>알림 테스트</b><small>5초 타이머를 시작해요. 시작하고 다른 탭이나 앱으로 넘어가 보세요.</small></div><button class="btn" data-act="testNotify">5초</button></div>'+
