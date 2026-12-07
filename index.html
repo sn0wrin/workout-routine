@@ -199,7 +199,7 @@ var cfg=function(dayId,k){var d=DAYS.filter(function(x){return x.id===dayId})[0]
 /* ---------- 저장 ---------- */
 var KEY='ws_shoulder4_v1';
 var S=(function(){
-  var def={logs:{},body:[{d:START,w:57.4,m:26.9,f:16.7}],prefs:{auto:true,sound:true,vib:true,wake:true,bg:true},timer:null,diet:{},cardio:{},wt:{},posture:{},goals:{p:120,k:2100,wp:24,wk:120}};
+  var def={logs:{},body:[{d:START,w:57.4,m:26.9,f:16.7}],prefs:{auto:true,sound:true,vib:true,wake:true,bgLock:false},timer:null,diet:{},cardio:{},wt:{},posture:{},goals:{p:120,k:2100,wp:24,wk:120}};
   try{var r=localStorage.getItem(KEY);if(r){var p=JSON.parse(r);for(var k in def){if(p[k]===undefined)p[k]=def[k]}for(var q in def.prefs){if(p.prefs[q]===undefined)p.prefs[q]=def.prefs[q]}return p}}catch(e){}
   return def;
 })();
@@ -643,13 +643,15 @@ function render(){
 
 /* ---------- 타이머 ---------- */
 var T=S.timer,tmo=null,beeps=[],beepSched=false,actx=null,flash=null,wake=null,baseTitle=document.title;
-/* iOS: 무음 스위치가 켜져 있어도 소리가 나게(지원 기기) */
-try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+/* 오디오 세션(iOS 지원 기기): 기본은 듣던 음악과 섞어서 알람만 잠깐 얹기(transient).
+   '잠금 화면에서도 울리기'를 켜면 playback: 화면이 꺼져도 울리지만 다른 앱 음악이 멈춰요 */
+function setSession(){try{if(navigator.audioSession)navigator.audioSession.type=S.prefs.bgLock?'playback':'transient'}catch(e){}}
+setSession();
 function ensureAudio(){try{if(!actx){var C=window.AudioContext||window.webkitAudioContext;if(C)actx=new C()}if(actx&&actx.state==='suspended'){var pr=actx.resume();if(pr&&pr.then)pr.then(function(){if(T&&!T.done&&!beepSched&&!bgOn())scheduleBeeps((T.end-Date.now())/1000)}).catch(function(){})}}catch(e){}}
 /* 화면이 꺼지거나 다른 앱으로 가도 울리도록: "무음 + 끝에 삐삐삐"인 오디오 파일을 만들어 미디어로 재생.
    미디어 재생은 잠금 화면·백그라운드에서도 계속돼요. 탭(사용자 동작) 안에서 시작해야 해요. */
 var bgAudio=null,bgUrl=null,bgPlaying=false;
-function bgOn(){return S.prefs.sound&&S.prefs.bg&&bgPlaying}
+function bgOn(){return S.prefs.sound&&S.prefs.bgLock&&bgPlaying}
 function makeWav(sec){
   var rate=8000,beepLen=0.22,gap=0.3,tail=1.2,n=Math.ceil((sec+tail)*rate),buf=new ArrayBuffer(44+n),v=new DataView(buf),i;
   function str(o,t){for(var k=0;k<t.length;k++)v.setUint8(o+k,t.charCodeAt(k))}
@@ -661,7 +663,7 @@ function makeWav(sec){
   return new Blob([buf],{type:'audio/wav'});
 }
 function bgStart(sec){
-  bgStop();if(!S.prefs.sound||!S.prefs.bg||sec<=0)return;
+  bgStop();if(!S.prefs.sound||!S.prefs.bgLock||sec<=0)return;
   try{
     if(!bgAudio){bgAudio=new Audio();bgAudio.preload='auto';bgAudio.addEventListener('ended',function(){bgPlaying=false})}
     bgUrl=URL.createObjectURL(makeWav(sec));bgAudio.src=bgUrl;bgPlaying=true;
@@ -751,7 +753,7 @@ function openSettings(){
   var h='<h2>설정</h2><p class="lead">타이머와 알림</p>'+
    switchHTML('auto','세트 체크하면 휴식 자동 시작','운동별 휴식 시간으로 시작해요.')+
    switchHTML('sound','종료 소리','휴식이 끝나면 세 번 울려요.')+
-   switchHTML('bg','화면이 꺼져도 울리기','휴식 중 무음 오디오를 재생해 잠금 화면에서도 울려요. 듣던 음악이 잠깐 멈출 수 있어요.')+
+   switchHTML('bgLock','잠금 화면에서도 울리기','켜면 화면이 꺼져도 울리고 잠금 화면에 다음 운동이 보여요. 대신 듣던 음악이 멈춰요. 끄면 음악은 그대로, 앱 화면이 켜져 있을 때 음악 위로 울려요.')+
    switchHTML('vib','진동','안드로이드만 돼요. 아이폰은 지원하지 않아요.')+
    switchHTML('wake','운동 중 화면 켜두기','타이머가 도는 동안 화면이 꺼지지 않게 해요.')+
    '<div class="set-row"><div><b>시스템 알림</b><small id="nstate">'+nt+'</small></div>'+(ns==='default'?'<button class="btn pri" data-act="askNotify">허용</button>':'')+'</div>'+
@@ -817,7 +819,7 @@ document.addEventListener('click',function(e){
   else if(a==='settings')openSettings();
   else if(a==='closeSheet')closeSheet();
   else if(a==='finish'){var L=getLog(selDay,todayStr(),true);if(!L.start)L.start=Date.now();if(!L.end)L.end=Date.now();save();render();summarySheet(L,DAYS.filter(function(x){return x.id===selDay})[0])}
-  else if(a==='tog'){var k=t.dataset.k;S.prefs[k]=!S.prefs[k];save();t.setAttribute('aria-checked',String(!!S.prefs[k]));if(k==='wake'&&S.prefs.wake)requestWake()}
+  else if(a==='tog'){var k=t.dataset.k;S.prefs[k]=!S.prefs[k];save();t.setAttribute('aria-checked',String(!!S.prefs[k]));if(k==='wake'&&S.prefs.wake)requestWake();if(k==='bgLock'){setSession();if(T&&!T.done){var lf=(T.end-Date.now())/1000;if(S.prefs.bgLock)bgStart(lf);else bgStop();scheduleBeeps(lf)}}}
   else if(a==='askNotify'){
     try{var r=Notification.requestPermission(function(){});if(r&&r.then)r.then(function(){openSettings()}).catch(function(){openSettings()});else setTimeout(openSettings,300)}catch(err){toast('알림 권한을 요청할 수 없어요')}
   }
