@@ -183,6 +183,7 @@ var POSTURE={
   warm:[['밴드 풀어파트','2×15','어깨를 내리고 견갑을 모으며 밴드를 벌려요.'],['월 엔젤','2×10','머리·등·허리를 벽에 붙이고 팔을 위아래로 천천히 움직여요.'],['흉추 신전','8회','폼롤러나 벤치 위에서 윗등을 천천히 펴요.']],
   cool:[['데드버그','2×8 (양쪽)','허리를 바닥에 붙이고 팔과 다리를 번갈아 뻗어요.'],['글루트 브릿지','2×12','엉덩이를 2초 조이고 갈비뼈를 내려요.'],['장요근 스트레칭','30초×2 (양쪽)','무릎을 꿇고 꼬리뼈를 말아 엉덩이를 조인 채 앞으로 체중을 실어요.'],['소흉근 스트레칭','30초×2 (양쪽)','문틀에 팔꿈치를 대고 가슴을 앞으로 내밀어요.']]
 };
+var BRACE_TIP='교정 보호대는 자세 알림용 보조 도구예요. 앉아 있을 때 하루 15~30분에서 시작해 1~2시간 이내로, 운동·수면 중엔 빼고, 팔이나 겨드랑이가 저리면 바로 풀어요. 교정은 위 동작들이 해요.';
 var FSTEP={egg:1,breast:50,thigh:50,whey:1};
 var EXAMPLE={egg:3,breast:150,thigh:150,whey:1};
 var TARGET={};
@@ -267,6 +268,7 @@ function postureCard(date,kind){
   var k=date+'|'+kind,dn=S.posture[k];
   return '<section class="ex"><div class="exh"><div><h3>'+title+'</h3><p class="meta">'+meta+'</p></div></div><details><summary>'+items.length+'가지 동작 보기</summary><ul class="pl">'+
     items.map(function(i){return '<li><b>'+esc(i[0])+'</b><span>'+esc(i[1])+'</span><small>'+esc(i[2])+'</small></li>'}).join('')+'</ul></details>'+
+    (kind==='cool'?'':'<p class="hint">'+esc(BRACE_TIP)+'</p>')+
     '<button class="btn '+(dn?'':'pri ')+'block" style="margin:4px 0 10px" data-act="pdone" data-k="'+k+'">'+(dn?'완료 취소':'완료')+'</button></section>';
 }
 function rirText(){
