@@ -493,9 +493,88 @@ var CSS_DIET='<style>'+
 '.wk7{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;height:96px;margin-top:6px}.wk7 div{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;height:100%}.wk7 i{display:block;width:100%;border-radius:6px 6px 3px 3px;background:var(--ok);min-height:3px}.wk7 i.lo{background:#BFD3F3}.wk7 span{font-size:11px;color:var(--mut)}'+
 '.meal{margin:8px 0 12px;padding:0;list-style:none;display:grid;gap:6px;font-size:14px}.meal li{display:flex;gap:10px}.meal b{flex:none;width:56px;color:var(--pri)}'+
 '.note{font-size:12.5px;color:var(--mut);margin:8px 0 0}'+
+'.fin{display:grid;grid-template-columns:1fr auto;gap:8px}.fin .btn{height:44px;padding:0 16px}'+
+'.fprev{font-size:13px;margin-top:6px;display:grid;gap:2px}.fprev:empty{display:none}.fprev .ok{color:var(--ok)}.fprev .no{color:var(--hot)}'+
+'.fitems{list-style:none;margin:10px 0 0;padding:0}.fitems li{display:grid;grid-template-columns:1fr auto 40px;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.fitems small{display:block;color:var(--mut);font-size:12px}'+
+'.fx{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font:700 20px/1 var(--f-d);color:var(--mut)}'+
+'.flist{margin-top:10px}.flist summary{font-size:13px;color:var(--pri);cursor:pointer}'+
 '</style>';
 
-function calcDiet(x){var g=S.goals;return {p:(x.egg||0)*6.3+(x.breast||0)*0.31+(x.thigh||0)*0.248+(x.whey||0)*g.wp,k:(x.egg||0)*72+(x.breast||0)*1.65+(x.thigh||0)*1.79+(x.whey||0)*g.wk+(x.other||0)}}
+/* 음식 입력 자동 계산: [이름, 별칭(|), 100g당 단백질, 100g당 kcal, 단위:그램(|, 첫째가 기본 단위)]. 고기·생선은 익힌 무게 기준 평균값 */
+var FOODS=[
+ ['계란','달걀|삶은계란|삶은달걀|계란후라이|계란프라이|구운계란|맥반석계란|스크램블',12.6,144,'개:50|알:50'],
+ ['계란 흰자','흰자|달걀흰자|계란흰자',11,50,'개:33|알:33'],
+ ['메추리알','메추리',13,158,'개:10|알:10'],
+ ['닭가슴살','닭가슴|닭가슴살스테이크',31,165,'팩:100|개:100|인분:150|덩이:120'],
+ ['닭가슴살 소시지','닭가슴살소세지|닭소시지|닭소세지',16,140,'개:70|팩:70'],
+ ['닭다리살','닭다리|닭정육|닭허벅지',24.8,179,'인분:150|조각:40|팩:100'],
+ ['치킨','후라이드|양념치킨|프라이드치킨',22,280,'조각:70|마리:900'],
+ ['소고기','소고기살코기|우둔|홍두깨|등심|안심|스테이크|불고기|소불고기',26,220,'인분:150|조각:50'],
+ ['돼지고기','돼지안심|돼지고기안심|앞다리살|뒷다리살|수육|제육|제육볶음',26,200,'인분:150|조각:30'],
+ ['삼겹살','오겹살|대패삼겹',21,450,'인분:150|줄:30|점:15'],
+ ['목살','돼지목살',24,280,'인분:150|점:30'],
+ ['오리고기','오리|훈제오리',19,300,'인분:150|팩:150'],
+ ['연어','연어스테이크|훈제연어',25,206,'인분:150|조각:100|토막:100'],
+ ['고등어','고등어구이',21,230,'토막:100|마리:250|인분:150'],
+ ['참치캔','참치|참치통조림|라이트스탠다드',17,190,'캔:100|개:100'],
+ ['새우','새우살|칵테일새우',24,99,'마리:15|개:15|줌:60'],
+ ['오징어','오징어볶음|오징어숙회',18,92,'마리:200|인분:150'],
+ ['어묵','오뎅',10,140,'장:30|개:30|꼬치:40'],
+ ['게맛살','맛살|크래미',9,100,'개:20|줄:20'],
+ ['두부','부침두부|찌개두부|생식두부',9,84,'모:300|팩:300|조각:50'],
+ ['순두부','연두부',5,50,'봉:350|팩:350|개:350'],
+ ['우유','흰우유|일반우유',3.2,63,'잔:200|컵:200|팩:200|개:200'],
+ ['저지방우유','저지방',3.4,42,'잔:200|컵:200|팩:200|개:200'],
+ ['두유','콩두유',3.6,60,'팩:190|잔:190|개:190'],
+ ['그릭요거트','그릭요구르트|그릭',9,100,'개:100|컵:100|통:450'],
+ ['요거트','요구르트|떠먹는요거트',3.5,95,'개:85|컵:85'],
+ ['치즈','슬라이스치즈|체다치즈',18,300,'장:20|개:20'],
+ ['스트링치즈','모짜렐라치즈|모짜렐라',22,280,'개:20'],
+ ['밥','흰밥|쌀밥|공기밥|햇반',2.5,143,'공기:210|그릇:210|개:210'],
+ ['현미밥','잡곡밥|현미',2.8,150,'공기:210|그릇:210|개:210'],
+ ['오트밀','오트|귀리|오나오',13,380,'회:40|컵:80|스푼:10'],
+ ['식빵','빵|토스트',9,265,'장:35|쪽:35'],
+ ['베이글','',10,260,'개:100'],
+ ['고구마','군고구마|찐고구마',1.5,130,'개:150'],
+ ['감자','찐감자|삶은감자',2,75,'개:150'],
+ ['바나나','',1.1,90,'개:120|송이:120'],
+ ['사과','',0.3,52,'개:250|쪽:30'],
+ ['라면','신라면|진라면|컵라면',8.3,420,'개:120|봉:120|봉지:120'],
+ ['김밥','참치김밥|야채김밥',4.3,175,'줄:230|개:230|알:12'],
+ ['아몬드','견과|견과류|하루견과',21,600,'줌:25|봉:25|개:1.2|알:1.2'],
+ ['땅콩버터','피넛버터',25,590,'스푼:15|큰술:15|숟가락:15'],
+ ['콩','검은콩|서리태|병아리콩|렌틸콩',9,150,'컵:170|줌:30|스푼:15'],
+ ['에다마메','풋콩',11,120,'줌:50|봉:100|컵:150'],
+ ['프로틴','프로틴파우더|단백질파우더|웨이|웨이프로틴|쉐이크|프로틴쉐이크',0,0,'스쿱:1|개:1|잔:1|회:1']
+];
+var NUMW={'반':0.5,'한':1,'하나':1,'두':2,'둘':2,'세':3,'셋':3,'석':3,'네':4,'넷':4,'다섯':5,'여섯':6};
+var UNITW=['스쿱','공기','그릇','봉지','조각','인분','숟가락','큰술','스푼','송이','토막','꼬치','개','알','장','잔','컵','팩','캔','봉','모','줄','마리','쪽','줌','회','통','덩이','점'];
+var FALIAS=(function(){var a=[];FOODS.forEach(function(f,i){a.push([f[0].replace(/\s/g,''),i]);if(f[1])f[1].split('|').forEach(function(x){a.push([x,i])})});a.sort(function(x,y){return y[0].length-x[0].length});return a})();
+function foodUnits(f){var u={};f[4].split('|').forEach(function(z){var q=z.split(':');u[q[0]]=+q[1]});return u}
+/* "두부 반모", "우유 1잔", "닭가슴살 150g", "샐러드 단백질 15g 300kcal" 한 덩어리를 해석 */
+function parseFood(raw){
+  var t=raw.replace(/\s+/g,'').toLowerCase();if(!t)return null;
+  var mp=t.match(/단백질(\d+(?:\.\d+)?)g?/),mk=t.match(/(\d+(?:\.\d+)?)(kcal|칼로리|킬로칼로리)/);
+  if(mp){var nm=raw.replace(/단백질\s*\d+(\.\d+)?\s*g?/,'').replace(/\d+(\.\d+)?\s*(kcal|칼로리|킬로칼로리)/i,'').trim()||'직접 입력';
+    return {n:nm,a:'',p:+mp[1],k:mk?+mk[1]:0}}
+  var hit=null;for(var i=0;i<FALIAS.length;i++){if(t.indexOf(FALIAS[i][0])>=0){hit=FALIAS[i];break}}
+  if(!hit)return {n:raw.trim(),bad:true};
+  var f=FOODS[hit[1]],units=foodUnits(f),rest=t.replace(hit[0],''),qty=0,unit='',grams=0;
+  var m=rest.match(/(\d+(?:\.\d+)?)(?:\/(\d+))?\s*(kg|g|그램|ml|l|리터)?/);
+  if(m){qty=+m[1];if(m[2])qty=qty/+m[2];var su=m[3];if(su){grams=qty*(su==='kg'||su==='l'||su==='리터'?1000:1);unit='g'}}
+  else{for(var w in NUMW){if(rest.indexOf(w)>=0&&(!qty||w.length>1)){qty=NUMW[w]}}}
+  if(!grams){
+    for(var j=0;j<UNITW.length;j++){if(rest.indexOf(UNITW[j])>=0){unit=UNITW[j];break}}
+    var du=f[4].split(':')[0];if(!unit||!units[unit])unit=unit&&!units[unit]&&unit!=='g'?du:(unit||du);
+    if(!qty)qty=1;grams=qty*(units[unit]||units[du]);
+  }
+  var amt=unit==='g'?Math.round(grams)+(/우유|두유/.test(f[0])?'ml':'g'):(qty===0.5?'반':Math.round(qty*100)/100)+unit;
+  if(f[0]==='프로틴'){var g=S.goals,sc=unit==='g'?grams/30:qty;return {n:'프로틴',a:(unit==='g'?amt:sc+'스쿱'),p:Math.round(sc*g.wp*10)/10,k:Math.round(sc*g.wk)}}
+  return {n:f[0],a:amt,p:Math.round(grams*f[2]/10)/10,k:Math.round(grams*f[3]/100)};
+}
+function parseFoods(txt){return String(txt).split(/[,，+\n]|그리고|하고/).map(parseFood).filter(function(x){return x})}
+function itemsSum(a){var o={p:0,k:0};(a||[]).forEach(function(i){o.p+=i.p||0;o.k+=i.k||0});return o}
+function calcDiet(x){var g=S.goals,it=itemsSum(x.items);return {p:(x.egg||0)*6.3+(x.breast||0)*0.31+(x.thigh||0)*0.248+(x.whey||0)*g.wp+it.p,k:(x.egg||0)*72+(x.breast||0)*1.65+(x.thigh||0)*1.79+(x.whey||0)*g.wk+(x.other||0)+it.k}}
 function dietTotals(d){return calcDiet(S.diet[d]||{})}
 function dietOf(d){return S.diet[d]||(S.diet[d]={egg:0,breast:0,thigh:0,whey:0,other:0})}
 function leftText(t){var g=S.goals,lp=Math.round(g.p-t.p),lk=Math.round(g.k-t.k);return (lp>0?'단백질 '+lp+'g 남았어요. ':'단백질 목표를 채웠어요. ')+(lk>=0?'칼로리는 '+lk.toLocaleString('ko-KR')+'kcal 남았어요.':'칼로리를 '+(-lk).toLocaleString('ko-KR')+'kcal 넘겼어요.')}
@@ -515,12 +594,18 @@ function renderDiet(){
   h+='<section class="dhero"><h2>오늘 식단</h2><div class="big"><b id="dP">'+Math.round(t.p)+'</b><span>/ '+g.p+'g 단백질</span></div><div class="meter" role="img" aria-label="단백질 진행도"><i id="dPb" style="width:'+pp+'%"></i></div>'+
     '<div class="big"><b id="dK" style="font-size:32px">'+Math.round(t.k).toLocaleString('ko-KR')+'</b><span>/ '+g.k.toLocaleString('ko-KR')+' kcal</span></div><div class="meter k" role="img" aria-label="칼로리 진행도"><i id="dKb" style="width:'+kp+'%"></i></div><p class="note" id="dLeft" style="margin:0">'+leftText(t)+'</p></section>';
   var rows=[['egg','계란','개','1개 약 6.3g · 72kcal'],['breast','닭가슴살','g','익힌 100g 약 31g · 165kcal'],['thigh','닭다리살','g','껍질 뺀 익힌 100g 약 25g · 179kcal'],['whey','프로틴 파우더','스쿱','1스쿱 '+g.wp+'g · '+g.wk+'kcal']];
-  h+='<section class="card"><h2>먹은 것</h2><div class="foods">';
+  var its=x.items||[];
+  h+='<section class="card"><h2>음식으로 입력</h2><p class="note" style="margin:0 0 8px">먹은 음식을 쓰면 단백질과 칼로리를 자동으로 계산해요. 여러 개는 쉼표로 나눠요.</p>'+
+    '<div class="fin"><input id="fIn" class="num" autocomplete="off" enterkeyhint="done" placeholder="예: 두부 반모, 우유 1잔, 밥 1공기" aria-label="먹은 음식 입력"><button class="btn pri" data-act="fadd">추가</button></div>'+
+    '<div id="fPrev" class="fprev" aria-live="polite"></div>';
+  if(its.length){h+='<ul class="fitems">'+its.map(function(i,n){return '<li><div><b>'+esc(i.n)+'</b>'+(i.a?'<small>'+esc(i.a)+' · '+i.k+'kcal</small>':'<small>'+i.k+'kcal</small>')+'</div><span class="fp">'+(Math.round(i.p*10)/10)+'g</span><button class="fx" data-act="fdel" data-i="'+n+'" aria-label="'+esc(i.n)+' 지우기">×</button></li>'}).join('')+'</ul>'}
+  h+='<details class="flist"><summary>인식하는 음식 '+FOODS.length+'가지 보기</summary><p class="note">'+FOODS.map(function(f){return esc(f[0])}).join(', ')+'</p><p class="note">목록에 없으면 "샐러드 단백질 15g 300kcal"처럼 직접 적어요. 고기·생선은 익힌 무게, 수치는 평균값이에요.</p></details></section>';
+  h+='<section class="card"><h2>자주 먹는 것</h2><div class="foods">';
   rows.forEach(function(r){
     var v=x[r[0]]||0,one={};one[r[0]]=v;var rp=calcDiet(one).p;
     h+='<div class="food"><div><b>'+r[1]+'</b><small>'+r[3]+'</small></div><div class="stp"><button data-act="fdec" data-f="'+r[0]+'" aria-label="'+r[1]+' 줄이기">−</button><span>'+v+r[2]+'</span><button data-act="finc" data-f="'+r[0]+'" aria-label="'+r[1]+' 늘리기">+</button></div><div class="fp">'+Math.round(rp)+'g</div></div>';
   });
-  h+='</div><label class="lab" style="margin-top:8px">기타 섭취 칼로리 (밥, 고구마, 채소, 간식 등)<input id="dOther" class="num" inputmode="numeric" placeholder="예: 1200" value="'+(x.other||'')+'"></label><p class="note">기타 음식의 단백질은 계산에 넣지 않았어요. 닭고기는 익힌 무게로 재세요.</p></section>';
+  h+='</div><label class="lab" style="margin-top:8px">기타 섭취 칼로리 (위에 입력하지 않은 음식)<input id="dOther" class="num" inputmode="numeric" placeholder="예: 1200" value="'+(x.other||'')+'"></label><p class="note">기타 칼로리에는 단백질이 들어가지 않아요. 음식으로 입력하면 둘 다 계산돼요. 닭고기는 익힌 무게로 재세요.</p></section>';
   var et=calcDiet(EXAMPLE);
   h+='<section class="card"><h2>하루 식단 예시</h2><ul class="meal"><li><b>아침</b>계란 3개 + 오트밀 또는 밥</li><li><b>점심</b>닭가슴살 150g + 밥 + 채소</li><li><b>운동 후</b>프로틴 1스쿱 + 바나나</li><li><b>저녁</b>닭다리살 150g + 고구마 + 채소</li></ul>'+
     '<p class="note">단백질 약 '+Math.round(et.p)+'g이고, 단백질 식품만 약 '+Math.round(et.k)+'kcal예요. 나머지 약 '+Math.max(0,Math.round(g.k-et.k)).toLocaleString('ko-KR')+'kcal는 밥, 고구마, 오트밀, 채소로 채우세요.</p><div style="margin-top:10px"><button class="btn block" data-act="fill">예시로 채우기</button></div></section>';
@@ -706,6 +791,8 @@ document.addEventListener('click',function(e){
   }
   else if(a==='copy'){var ta=$('#exTxt');try{navigator.clipboard.writeText(ta.value).then(function(){toast('복사했어요')}).catch(function(){ta.select();toast('길게 눌러 복사해 주세요')})}catch(err){ta.select();toast('길게 눌러 복사해 주세요')}}
   if(a==='finc'||a==='fdec'){var f=t.dataset.f,fx=dietOf(todayStr());fx[f]=Math.max(0,(fx[f]||0)+(a==='finc'?1:-1)*FSTEP[f]);save();render()}
+  else if(a==='fadd'){addFoods()}
+  else if(a==='fdel'){var fz=dietOf(todayStr());if(fz.items){fz.items.splice(+t.dataset.i,1);save();render()}}
   else if(a==='fill'){var fy=dietOf(todayStr());for(var fk in EXAMPLE)fy[fk]=EXAMPLE[fk];save();render();toast('예시 식단을 채웠어요')}
   else if(a==='cstart'){startTimer(+t.dataset.min*60,'유산소')}
   else if(a==='cdone'){var cd=t.dataset.d,cc=S.cardio[cd]||(S.cardio[cd]={min:+t.dataset.min,done:false});cc.done=!cc.done;cc.min=+t.dataset.min;save();render()}
@@ -719,6 +806,7 @@ main.addEventListener('input',function(e){
   save();
 });
 main.addEventListener('input',function(e){
+  if(e.target.id==='fIn'){previewFoods(e.target.value);return}
   if(e.target.id==='dOther'){var dx=dietOf(todayStr());dx.other=Math.max(0,Math.round(parseFloat(e.target.value)||0));save();updateDietNums()}
 });
 main.addEventListener('change',function(e){
@@ -727,6 +815,17 @@ main.addEventListener('change',function(e){
   else if(id==='gP'||id==='gK'||id==='gWp'||id==='gWk'){var key={gP:'p',gK:'k',gWp:'wp',gWk:'wk'}[id],nv=num(e.target.value);if(nv){S.goals[key]=nv;save();render()}}
 });
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&sheetKind)closeSheet()});
+main.addEventListener('keydown',function(e){if(e.target.id==='fIn'&&e.key==='Enter'&&!e.isComposing){e.preventDefault();addFoods()}});
+function previewFoods(v){
+  var el=$('#fPrev');if(!el)return;var r=parseFoods(v);
+  el.innerHTML=r.map(function(i){return i.bad?'<span class="no">"'+esc(i.n)+'"은(는) 목록에 없어요. "단백질 15g"처럼 직접 적어 주세요.</span>':'<span class="ok">'+esc(i.n)+(i.a?' '+esc(i.a):'')+' → 단백질 '+i.p+'g · '+i.k+'kcal</span>'}).join('');
+}
+function addFoods(){
+  var inp=$('#fIn');if(!inp)return;var r=parseFoods(inp.value);if(!r.length){toast('먹은 음식을 적어 주세요');return}
+  var bad=r.filter(function(i){return i.bad});if(bad.length){previewFoods(inp.value);toast('모르는 음식이 있어요');return}
+  var d=dietOf(todayStr());d.items=(d.items||[]).concat(r.map(function(i){return {n:i.n,a:i.a,p:i.p,k:i.k}}));save();render();
+  var p=0;r.forEach(function(i){p+=i.p});toast('단백질 '+(Math.round(p*10)/10)+'g 더했어요');
+}
 document.addEventListener('visibilitychange',function(){
   if(!document.hidden){stopFlash();check();updateTimerUI();if(T&&!T.done)requestWake()}
 });
