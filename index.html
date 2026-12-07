@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>어깨삼두 4주 루틴</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="어깨삼두">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#2F6BFF">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
@@ -661,7 +667,7 @@ function bgStart(sec){
     bgUrl=URL.createObjectURL(makeWav(sec));bgAudio.src=bgUrl;bgPlaying=true;
     var pr=bgAudio.play();
     if(pr&&pr.catch)pr.catch(function(){bgPlaying=false;if(T&&!T.done)scheduleBeeps((T.end-Date.now())/1000)});
-    try{if(navigator.mediaSession&&window.MediaMetadata)navigator.mediaSession.metadata=new MediaMetadata({title:'휴식 타이머',artist:'어깨삼두 4주'})}catch(e){}
+    try{if(navigator.mediaSession&&window.MediaMetadata)navigator.mediaSession.metadata=new MediaMetadata({title:(T&&T.label)||'휴식 타이머',artist:'휴식 '+fmt(Math.round(sec))+' · 끝나면 알려줘요',album:'어깨삼두 4주',artwork:[{src:'icon-512.png',sizes:'512x512',type:'image/png'}]})}catch(e){}
   }catch(e){bgPlaying=false}
 }
 function bgStop(){bgPlaying=false;if(bgAudio){try{bgAudio.pause()}catch(e){}}if(bgUrl){try{URL.revokeObjectURL(bgUrl)}catch(e){}bgUrl=null}}
@@ -671,9 +677,16 @@ function scheduleBeeps(sec){cancelBeeps();if(!S.prefs.sound||bgOn()||!actx||actx
 function playNow(){if(!S.prefs.sound)return;try{ensureAudio();if(actx&&actx.state==='running'){var t=actx.currentTime+0.02;[880,880,1175].forEach(function(f,i){tone(t+i*0.3,f)})}}catch(e){}}
 function notifySupported(){return typeof window.Notification!=='undefined'}
 function notifyState(){if(!notifySupported())return 'none';try{return Notification.permission}catch(e){return 'none'}}
+var swReg=null;
+try{if('serviceWorker' in navigator&&/^https:|^http:\/\/localhost/.test(location.href))navigator.serviceWorker.register('sw.js').then(function(r){swReg=r}).catch(function(){})}catch(e){}
+var isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+var standalone=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
+/* 휴식 끝 알림: 아이폰 홈 화면 앱은 서비스 워커로만 띄울 수 있어요 */
 function sysNotify(title,body){
   if(!document.hidden||notifyState()!=='granted')return;
-  try{var n=new Notification(title,{body:body,tag:'rest-timer',renotify:true});n.onclick=function(){try{window.focus()}catch(e){}n.close()}}catch(e){}
+  var opt={body:body,tag:'rest-timer',renotify:true,icon:'icon-192.png',badge:'icon-192.png',vibrate:[300,100,300]};
+  try{if(swReg&&swReg.showNotification){swReg.showNotification(title,opt);return}}catch(e){}
+  try{var n=new Notification(title,opt);n.onclick=function(){try{window.focus()}catch(e){}n.close()}}catch(e){}
 }
 function startFlash(){if(!document.hidden||flash)return;var on=false;flash=setInterval(function(){on=!on;document.title=on?'[휴식 끝] 다음 세트':baseTitle},900)}
 function stopFlash(){if(flash){clearInterval(flash);flash=null}document.title=baseTitle}
@@ -690,7 +703,7 @@ function finishTimer(){
   T.done=true;S.timer=T;save();
   try{if(S.prefs.vib&&navigator.vibrate)navigator.vibrate([400,150,400,150,700])}catch(e){}
   if(!beepSched&&!bgOn())playNow();
-  sysNotify('휴식 끝',T.label+' · 다음 세트 시작하세요');
+  sysNotify('휴식 끝 · 다음 운동 시작',T.label.replace(/^다음: /,''));
   startFlash();pillState();if(sheetKind==='timer')openTimerSheet();
 }
 function adjTimer(d){
@@ -703,7 +716,7 @@ function stopTimer(){clearTimeout(tmo);cancelBeeps();bgStop();stopFlash();T=null
 function pillState(){
   var p=$('#pill');if(!T){p.hidden=true;return}
   p.hidden=false;p.classList.toggle('done',!!T.done);
-  $('#pLabel').textContent=T.done?'휴식 끝':T.label;
+  $('#pLabel').textContent=T.done?'휴식 끝 · '+T.label:T.label;
   $('#pStop').textContent=T.done?'확인':'건너뛰기';
   updateTimerUI();
 }
@@ -734,7 +747,7 @@ function openTimerSheet(){
 function switchHTML(k,label,desc){return '<div class="set-row"><div><b>'+label+'</b><small>'+desc+'</small></div><button class="sw" role="switch" data-act="tog" data-k="'+k+'" aria-checked="'+(!!S.prefs[k])+'" aria-label="'+label+'"></button></div>'}
 function openSettings(){
   var ns=notifyState();
-  var nt=ns==='granted'?'켜짐. 다른 앱이나 탭에 있을 때 알림이 떠요.':ns==='denied'?'차단됨. 브라우저 사이트 설정에서 알림을 허용해 주세요.':ns==='none'?'이 화면에서는 시스템 알림을 쓸 수 없어요. 소리, 진동, 화면 알림은 그대로 동작해요.':'아직 허용하지 않았어요.';
+  var nt=ns==='granted'?'켜짐. 다른 앱에 있거나 화면이 꺼져 있으면 휴식이 끝날 때 다음 운동을 상단 알림으로 보여줘요.':ns==='denied'?'차단됨. 브라우저 사이트 설정에서 알림을 허용해 주세요.':ns==='none'?(isIOS&&!standalone?'아이폰은 Safari 공유 버튼 → 홈 화면에 추가 → 홈 화면 아이콘으로 열어야 알림을 쓸 수 있어요.':'이 화면에서는 시스템 알림을 쓸 수 없어요. 소리, 진동, 화면 알림은 그대로 동작해요.'):'아직 허용하지 않았어요.';
   var h='<h2>설정</h2><p class="lead">타이머와 알림</p>'+
    switchHTML('auto','세트 체크하면 휴식 자동 시작','운동별 휴식 시간으로 시작해요.')+
    switchHTML('sound','종료 소리','휴식이 끝나면 세 번 울려요.')+
@@ -770,6 +783,12 @@ function exportText(){
 }
 
 /* ---------- 이벤트 ---------- */
+/* 아직 안 한 첫 세트: "다음: 사이드 레터럴 레이즈 2/5세트 · 12–20회" */
+function nextUpText(L,dayId){
+  var d=DAYS.filter(function(x){return x.id===dayId})[0];
+  for(var j=0;j<d.ex.length;j++){var e=d.ex[j],a=setsOf(L,e.k,e.sets);for(var q=0;q<e.sets;q++){if(!a[q].ok){var c=cfg(dayId,e.k);return '다음: '+c.n+' '+(q+1)+'/'+e.sets+'세트 · '+c.lo+'–'+c.hi+'회'}}}
+  return '';
+}
 function toggleSet(k,i){
   var tdy=todayStr(),L=getLog(selDay,tdy,true),c=cfg(selDay,k),a=setsOf(L,k,c.sets),s=a[i];
   if(!s.ok){
@@ -781,7 +800,7 @@ function toggleSet(k,i){
     save();
     if(all){L.end=Date.now();save();render();stopTimer();summarySheet(L,DAYS.filter(function(x){return x.id===selDay})[0]);requestWake();return}
     render();
-    if(S.prefs.auto)startTimer(c.rest,c.n+' · 다음 세트');else requestWake();
+    if(S.prefs.auto)startTimer(c.rest,nextUpText(L,selDay)||c.n+' · 다음 세트');else requestWake();
   }else{s.ok=false;L.end=null;save();render()}
 }
 document.addEventListener('pointerdown',ensureAudio);
