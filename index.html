@@ -169,7 +169,7 @@ var DAYS=[
   {id:'fri',no:4,title:'등 + 어깨 + 삼두',sub:'등 두 번째 날',ex:[{k:'pu',sets:4,lo:8,hi:12,rest:120},{k:'owr',sets:3,lo:10,hi:12,rest:90},{k:'jm',sets:3,lo:8,hi:12,rest:120},{k:'fpl',sets:3,lo:15,hi:20,rest:60},{k:'lat',sets:3,lo:12,hi:20,rest:60}]},
   {id:'sat',no:5,title:'윗가슴 + 어깨 + 삼두',sub:'가볍게, 많이',ex:[{k:'imp',sets:3,lo:10,hi:12,rest:120},{k:'inf',sets:3,lo:12,hi:15,rest:75},{k:'lat',sets:4,lo:15,hi:20,rest:60},{k:'pd',sets:4,lo:10,hi:15,rest:75},{k:'rdf',sets:3,lo:15,hi:20,rest:60}]}
 ];
-function dayName(d){return 'Day '+(d.no<10?'0':'')+d.no}
+function dayName(d){return d&&d.no?'Day '+(d.no<10?'0':'')+d.no:'삭제된 Day'}
 var MUSCLE={side:'측면 어깨',tri:'삼두',chest:'윗가슴',back:'등',rear:'후면 어깨'};
 /* 유산소: 루틴(또는 휴식일) → 계획. 저강도, 근력 운동과 분리하거나 직후 짧게 */
 var CARDIO={
@@ -193,7 +193,8 @@ var BRACE_TIP='교정 보호대는 자세 알림용 보조 도구예요. 앉아 
 var FSTEP={egg:1,breast:50,thigh:50,whey:1};
 var EXAMPLE={egg:3,breast:150,thigh:150,whey:1};
 var TARGET={};
-DAYS.forEach(function(d){d.ex.forEach(function(e){var m=BASE[e.k].c;if(m)TARGET[m]=(TARGET[m]||0)+e.sets})});
+function calcTarget(){TARGET={};DAYS.forEach(function(d){d.ex.forEach(function(e){var b=BASE[e.k],m=b&&b.c;if(m)TARGET[m]=(TARGET[m]||0)+e.sets})})}
+var DEFAULT_DAYS=JSON.parse(JSON.stringify(DAYS));
 var cfg=function(dayId,k){var d=DAYS.filter(function(x){return x.id===dayId})[0];var e=d.ex.filter(function(x){return x.k===k})[0];var o={};var b=BASE[k];for(var a in b)o[a]=b[a];for(var a2 in e)o[a2]=e[a2];return o};
 
 /* ---------- 저장 ---------- */
@@ -204,6 +205,14 @@ var S=(function(){
   return def;
 })();
 var save=function(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+/* 사용자가 고친 루틴: S.routine(Day 목록)과 S.customEx(직접 만든 운동). 없으면 기본 루틴 */
+function applyRoutine(){
+  var cx=S.customEx||{};for(var ck in cx)BASE[ck]=cx[ck];
+  var src=(S.routine&&S.routine.length)?S.routine:DEFAULT_DAYS;
+  DAYS.length=0;JSON.parse(JSON.stringify(src)).forEach(function(d,i){d.no=i+1;d.ex=(d.ex||[]).filter(function(e){return BASE[e.k]});DAYS.push(d)});
+  calcTarget();
+}
+applyRoutine();
 
 /* ---------- 로그 ---------- */
 var logKey=function(id,date){return date+'|'+id};
@@ -212,7 +221,7 @@ function setsOf(L,k,n){var a=L.sets[k]||(L.sets[k]=[]);while(a.length<n)a.push({
 function lastPerf(k,exclude){var keys=Object.keys(S.logs).filter(function(x){return x!==exclude}).sort().reverse();for(var i=0;i<keys.length;i++){var a=(S.logs[keys[i]].sets[k]||[]).filter(function(s){return s.ok});if(a.length)return a}return null}
 function bestW(k,exclude){var m=0;Object.keys(S.logs).forEach(function(x){if(x===exclude)return;(S.logs[x].sets[k]||[]).forEach(function(s){if(s.ok&&s.w>m)m=s.w})});return m}
 function countDone(L){var n=0;if(!L)return 0;for(var k in L.sets)L.sets[k].forEach(function(s){if(s.ok)n++});return n}
-function dayTotal(id){var d=DAYS.filter(function(x){return x.id===id})[0];return d.ex.reduce(function(a,e){return a+e.sets},0)}
+function dayTotal(id){var d=dayById(id);if(!d)return 0;return d.ex.reduce(function(a,e){return a+e.sets},0)}
 function mondayOf(d){return addDays(d,-((d.getDay()+6)%7))}
 function dayById(id){return DAYS.filter(function(x){return x.id===id})[0]||null}
 function doneOn(date){return Object.keys(S.logs).some(function(k){var L=S.logs[k];return L.d===date&&L.end})}
@@ -226,6 +235,7 @@ function nextDayId(){
 var tab='today';
 var selDate=todayStr(),dateTouched=false;
 var selDay=(function(){var t=todayStr(),open=null;Object.keys(S.logs).forEach(function(k){var L=S.logs[k];if(L.d===t&&!L.end&&countDone(L)&&dayById(L.day))open=L.day});return open||nextDayId()})();
+function fixSel(){if(selDay!=='rest'&&!dayById(selDay))selDay=DAYS.length?nextDayId():'rest'}
 var sheetKind=null;
 var main=$('#main');
 
@@ -305,7 +315,7 @@ function hintFor(c,L,key){
 function renderToday(){
   var tdy=selDate, isToday=selDate===todayStr(), nxt=nextDayId();
   var h0='<div class="dpick"><label for="selDate">날짜</label><input id="selDate" type="date" value="'+selDate+'" max="'+todayStr()+'">'+(isToday?'<span>오늘</span>':'<span class="past">지난 날짜 기록 중</span><button class="btn" data-act="dateToday">오늘로</button>')+'</div>';
-  var chips='<div class="chips-d" role="group" aria-label="루틴 선택">';
+  var chips='<div class="chips-d" role="group" aria-label="루틴 선택" style="grid-template-columns:repeat('+(DAYS.length+1)+',minmax(52px,1fr));overflow-x:auto">';
   DAYS.forEach(function(d){
     var lg=getLog(d.id,tdy,false);var fin=lg&&lg.end;
     chips+='<button class="dchip'+(d.id===nxt&&isToday?' istoday':'')+(fin?' fin':'')+'" data-act="day" data-v="'+d.id+'" aria-pressed="'+(d.id===selDay)+'" aria-label="'+dayName(d)+' '+esc(d.title)+(d.id===nxt?' (다음 추천)':'')+'"><small>DAY</small><b>'+(d.no<10?'0':'')+d.no+'</b><span>'+dayTotal(d.id)+'세트</span></button>';
@@ -326,6 +336,7 @@ function renderToday(){
   var el='';
   if(L&&L.start){el=L.end?fmt((L.end-L.start)/1000):fmt((Date.now()-L.start)/1000)}
   h+='<section class="hero"><h2>'+esc(day.title)+'</h2><p>'+dayName(day)+' · '+esc(day.sub)+'</p><p style="color:var(--ink);font-weight:500;margin-top:2px">'+rirText(tdy)+'</p><div class="seg" aria-hidden="true">'+segs+'</div><div class="prog"><span><b>'+done+'</b> / '+total+' 세트</span><span>'+(L&&L.start?(L.end?'운동 시간 ':'경과 ')+'<b id="elapsed">'+el+'</b>':'시작 전')+'</span></div></section>';
+  h+='<button class="btn block" style="margin:-4px 0 12px" data-act="reOpen" data-i="'+DAYS.indexOf(day)+'">이 Day 루틴 수정</button>';
   h+=postureCard(tdy,'warm');
   /* 지금 세트 */
   var nowK=null,nowI=-1;
@@ -381,13 +392,14 @@ function renderWeek(){
   var h=CSS_WEEK,tdy=todayStr(),mon=mondayOf(new Date()),st=weekStats(mon);
   h+='<section class="card"><h2>이번 주 세트</h2>';
   ['side','tri','chest','back','rear'].forEach(function(m){
-    var d=st.sets[m]||0,t=TARGET[m];
+    var d=st.sets[m]||0,t=TARGET[m]||0;if(!t&&!d)return;if(!t)t=d;
     h+='<div class="bar"><span>'+MUSCLE[m]+'</span><span class="t"><i style="width:'+Math.min(100,Math.round(d/t*100))+'%"></i></span><b>'+d+'/'+t+'</b></div>';
   });
   var cw=cardioWeek(mon);
   h+='<div class="bar"><span>유산소</span><span class="t"><i style="width:'+Math.round(cw.n/CARDIO_N*100)+'%"></i></span><b>'+cw.n+'/'+CARDIO_N+'</b></div>';
   h+='<p style="color:var(--mut);font-size:12.5px">완료한 세트 기준이에요. 운동 완료 '+st.days+'/5회 · 유산소 '+cw.m+'분.</p></section>';
   var wa=ymd(mon),wb=ymd(addDays(mon,6)),nxt=nextDayId();
+  h+='<button class="btn pri block" style="margin:0 0 10px" data-act="reOpen" data-i="0">루틴 수정</button>'+(S.routine?'<p style="color:var(--mut);font-size:12.5px;margin:0 0 8px">직접 수정한 루틴을 쓰고 있어요.</p>':'');
   h+='<p style="color:var(--mut);font-size:12.5px;margin:0 0 10px">요일은 정해져 있지 않아요. 원하는 날 원하는 Day를 하면 되고, 5개를 돌아가며 하는 걸 추천해요. 누르면 오늘 화면에서 열려요.</p>';
   DAYS.forEach(function(d){
     var wk=Object.keys(S.logs).map(function(k){return S.logs[k]}).filter(function(L){return L.day===d.id&&L.end&&L.d>=wa&&L.d<=wb}).map(function(L){return L.d}).sort();
@@ -757,6 +769,67 @@ function updateTimerUI(){
 }
 setInterval(updateTimerUI,250);
 
+/* ---------- 루틴 편집 ---------- */
+var reIdx=0;
+var CSS_RE='<style>'+
+'.rechips{display:flex;gap:6px;overflow-x:auto;margin:0 0 12px;padding-bottom:2px}.rechips button{flex:none;height:40px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);font:700 15px/1 var(--f-d)}.rechips button[aria-pressed="true"]{background:var(--pri);color:var(--on-pri);border-color:var(--pri)}'+
+'.relab{display:grid;gap:4px;font-size:12px;color:var(--mut);margin-bottom:10px}.relab input,.relab select,.rerow input,.reb select{height:42px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);padding:0 10px;font:500 15px var(--f-b);width:100%}'+
+'.rerow{border:1px solid var(--line);border-radius:16px;padding:10px 12px;margin-bottom:8px;background:var(--card)}.rerow .t{display:flex;align-items:center;gap:6px}.rerow .t b{flex:1;font-size:14.5px}.rerow .t small{color:var(--mut);font-size:11.5px;display:block;font-weight:400}'+
+'.ib{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font:700 16px/1 var(--f-d);color:var(--mut)}.ib:disabled{opacity:.35}'+
+'.rerow .g{display:grid;grid-template-columns:1.1fr 1fr 1fr 1.1fr;gap:6px;margin-top:8px}.rerow .g label{font-size:11px;color:var(--mut);display:grid;gap:3px}.rerow .g input{height:38px;text-align:center;padding:0 4px}'+
+'.reb{border:1px dashed var(--line);border-radius:16px;padding:12px;margin:12px 0}.reb h3{margin:0 0 8px;font-size:14px}.reb .r2{display:grid;grid-template-columns:1fr auto;gap:8px;margin-bottom:8px}'+
+'.rex{display:grid;gap:8px;margin-top:6px}'+
+'</style>';
+function saveRoutine(){
+  S.routine=DAYS.map(function(d){return {id:d.id,title:d.title,sub:d.sub||'',ex:d.ex.map(function(e){return {k:e.k,sets:e.sets,lo:e.lo,hi:e.hi,rest:e.rest}})}});
+  DAYS.forEach(function(d,i){d.no=i+1});calcTarget();fixSel();save();
+}
+function openRoutineEditor(i){
+  if(!DAYS.length){DAYS.push({id:'d'+Date.now().toString(36),no:1,title:'새 Day',sub:'',ex:[]});saveRoutine()}
+  reIdx=Math.max(0,Math.min(i||0,DAYS.length-1));var d=DAYS[reIdx];
+  var h=CSS_RE+'<h2>루틴 수정</h2><p class="lead">바꾸면 바로 저장돼요. 지난 기록은 그대로 남아요.</p><div class="rechips">'+
+    DAYS.map(function(x,j){return '<button data-act="reDay" data-i="'+j+'" aria-pressed="'+(j===reIdx)+'">'+dayName(x)+'</button>'}).join('')+'<button data-act="reAddDay">+ Day</button></div>';
+  h+='<label class="relab">Day 이름<input data-re="title" value="'+esc(d.title)+'" maxlength="30"></label>';
+  d.ex.forEach(function(e,j){var b=BASE[e.k];
+    h+='<div class="rerow"><div class="t"><b>'+esc(b.n)+'<small>'+esc(b.tag||'')+'</small></b>'+
+      '<button class="ib" data-act="reMv" data-j="'+j+'" data-d="-1" aria-label="위로" '+(j===0?'disabled':'')+'>↑</button><button class="ib" data-act="reMv" data-j="'+j+'" data-d="1" aria-label="아래로" '+(j===d.ex.length-1?'disabled':'')+'>↓</button><button class="ib" data-act="reDel" data-j="'+j+'" aria-label="'+esc(b.n)+' 빼기">×</button></div>'+
+      '<div class="g"><label>세트<input data-re="sets" data-j="'+j+'" inputmode="numeric" value="'+e.sets+'"></label><label>최소 횟수<input data-re="lo" data-j="'+j+'" inputmode="numeric" value="'+e.lo+'"></label><label>최대 횟수<input data-re="hi" data-j="'+j+'" inputmode="numeric" value="'+e.hi+'"></label><label>휴식(초)<input data-re="rest" data-j="'+j+'" inputmode="numeric" value="'+e.rest+'"></label></div></div>';
+  });
+  if(!d.ex.length)h+='<p class="lead">아직 운동이 없어요. 아래에서 추가하세요.</p>';
+  var used={};d.ex.forEach(function(e){used[e.k]=1});
+  var opts=Object.keys(BASE).filter(function(k){return !used[k]}).map(function(k){return '<option value="'+k+'">'+esc(BASE[k].n)+' · '+esc(BASE[k].tag||'')+'</option>'}).join('');
+  h+='<div class="reb"><h3>운동 추가</h3><div class="r2"><select id="reAddSel" aria-label="추가할 운동">'+(opts||'<option value="">추가할 운동이 없어요</option>')+'</select><button class="btn pri" data-act="reAdd">추가</button></div>'+
+    '<details><summary style="font-size:13px;color:var(--pri);cursor:pointer">목록에 없는 운동 직접 만들기</summary><div class="rex"><label class="relab" style="margin:0">운동 이름<input id="reNewN" maxlength="40" placeholder="예: 머신 숄더 프레스"></label>'+
+    '<label class="relab" style="margin:0">부위 (주간 세트 집계용)<select id="reNewC"><option value="side">측면 어깨</option><option value="tri">삼두</option><option value="rear">후면 어깨</option><option value="back">등</option><option value="chest">윗가슴</option><option value="">기타 (집계 안 함)</option></select></label>'+
+    '<label class="relab" style="margin:0">자세 팁 (선택)<input id="reNewT" maxlength="200" placeholder="그립, 주의할 점"></label><button class="btn block" data-act="reNew">만들어서 추가</button></div></details></div>';
+  h+='<div style="display:grid;gap:8px"><button class="btn block" data-act="reRmDay"'+(DAYS.length<2?' disabled':'')+'>'+dayName(d)+' 삭제</button><button class="btn block" data-act="reReset">기본 루틴으로 되돌리기</button><button class="btn pri block" data-act="closeSheet">완료</button></div>';
+  var sc=$('#sheet')?$('#sheet').scrollTop:0;openSheet('routine',h);if(sheetKind==='routine'&&$('#sheet'))$('#sheet').scrollTop=sc;
+  var pc=$('.rechips [aria-pressed="true"]');if(pc&&pc.scrollIntoView)try{pc.scrollIntoView({block:'nearest',inline:'nearest'})}catch(e){}
+}
+function reClick(a,t){
+  var d=DAYS[reIdx];
+  if(a==='reOpen'){openRoutineEditor(+t.dataset.i||0);$('#sheet').scrollTop=0;return}
+  if(a==='reDay'){openRoutineEditor(+t.dataset.i);$('#sheet').scrollTop=0;return}
+  if(a==='reAddDay'){DAYS.push({id:'d'+Date.now().toString(36),title:'새 Day',sub:'',ex:[]});saveRoutine();openRoutineEditor(DAYS.length-1);toast(dayName(DAYS[DAYS.length-1])+'를 추가했어요');}
+  else if(a==='reMv'){var j=+t.dataset.j,k=j+(+t.dataset.d);if(k<0||k>=d.ex.length)return;var x=d.ex[j];d.ex[j]=d.ex[k];d.ex[k]=x;saveRoutine();openRoutineEditor(reIdx)}
+  else if(a==='reDel'){var rm=d.ex.splice(+t.dataset.j,1)[0];saveRoutine();openRoutineEditor(reIdx);toast(BASE[rm.k].n+' 뺐어요')}
+  else if(a==='reAdd'){var k2=$('#reAddSel').value;if(!k2||!BASE[k2])return;var b=BASE[k2],lo=b.c==='side'||b.c==='rear'?12:8,hi=b.c==='side'||b.c==='rear'?20:12;d.ex.push({k:k2,sets:3,lo:lo,hi:hi,rest:b.c==='side'||b.c==='rear'?60:90});saveRoutine();openRoutineEditor(reIdx);toast(b.n+' 추가했어요')}
+  else if(a==='reNew'){var n=($('#reNewN').value||'').trim();if(!n){toast('운동 이름을 적어 주세요');return}var c=$('#reNewC').value||null,ck='c'+Date.now().toString(36);
+    var ex={n:n,tag:c?MUSCLE[c]:'기타',c:c,step:2.5,tip:($('#reNewT').value||'').trim()||'직접 추가한 운동이에요. 반동 없이 천천히 하세요.'};
+    S.customEx=S.customEx||{};S.customEx[ck]=ex;BASE[ck]=ex;d.ex.push({k:ck,sets:3,lo:8,hi:12,rest:90});saveRoutine();openRoutineEditor(reIdx);toast(n+' 추가했어요')}
+  else if(a==='reRmDay'){if(DAYS.length<2)return;if(!t.dataset.arm){t.dataset.arm='1';t.textContent='한 번 더 누르면 삭제';return}var nm=dayName(d);DAYS.splice(reIdx,1);saveRoutine();openRoutineEditor(Math.max(0,reIdx-1));toast(nm+' 삭제했어요. 지난 기록은 남아 있어요')}
+  else if(a==='reReset'){if(!t.dataset.arm){t.dataset.arm='1';t.textContent='한 번 더 누르면 되돌려요';return}S.routine=null;applyRoutine();fixSel();save();openRoutineEditor(0);toast('기본 루틴으로 되돌렸어요')}
+  render();
+}
+document.addEventListener('change',function(e){
+  var f=e.target.dataset&&e.target.dataset.re;if(!f||sheetKind!=='routine')return;var d=DAYS[reIdx];
+  if(f==='title'){d.title=e.target.value.trim()||dayName(d);saveRoutine();render();return}
+  var ex=d.ex[+e.target.dataset.j];if(!ex)return;var v=Math.round(parseFloat(e.target.value));
+  var lim={sets:[1,10],lo:[1,50],hi:[1,50],rest:[10,600]}[f];if(!isFinite(v))v=ex[f];v=Math.max(lim[0],Math.min(lim[1],v));
+  ex[f]=v;if(ex.lo>ex.hi){if(f==='lo')ex.hi=ex.lo;else ex.lo=ex.hi}
+  saveRoutine();openRoutineEditor(reIdx);render();
+});
+
 /* ---------- 시트 ---------- */
 function openSheet(kind,html){sheetKind=kind;$('#sheetBody').innerHTML=html;$('#sheetWrap').hidden=false}
 function closeSheet(){sheetKind=null;$('#sheetWrap').hidden=true}
@@ -799,7 +872,7 @@ function summarySheet(L,day){
 }
 function exportText(){
   var out=['어깨삼두 4주 기록',''];
-  Object.keys(S.logs).sort().forEach(function(k){var L=S.logs[k];if(!countDone(L))return;var d=DAYS.filter(function(x){return x.id===L.day})[0];out.push(L.d+' '+DOW[parseYmd(L.d).getDay()]+' '+dayName(d)+' '+d.title);
+  Object.keys(S.logs).sort().forEach(function(k){var L=S.logs[k];if(!countDone(L))return;var d=dayById(L.day)||{title:'(삭제된 Day)'};out.push(L.d+' '+DOW[parseYmd(L.d).getDay()]+' '+dayName(d)+' '+d.title);
     for(var ex in L.sets){var ok=L.sets[ex].filter(function(s){return s.ok});if(ok.length)out.push('  '+BASE[ex].n+': '+ok.map(function(s){return kgTxt(s.w)+'kg×'+s.r}).join(', '))}out.push('')});
   out.push('식단 · 유산소 · 체중');
   var dates={};Object.keys(S.diet).forEach(function(d){dates[d]=1});Object.keys(S.cardio).forEach(function(d){dates[d]=1});Object.keys(S.wt).forEach(function(d){dates[d]=1});
@@ -834,6 +907,7 @@ document.addEventListener('pointerdown',ensureAudio);
 document.addEventListener('click',function(e){
   var t=e.target.closest('[data-act]');if(!t)return;var a=t.dataset.act;
   if(a==='tab'){tab=t.dataset.v;render();main.scrollTop=0}
+  else if(/^re[A-Z]/.test(a))reClick(a,t);
   else if(a==='day'){selDay=t.dataset.v;render()}
   else if(a==='dateToday'){selDate=todayStr();dateTouched=false;render()}
   else if(a==='gotoDay'){selDay=t.dataset.v;selDate=todayStr();dateTouched=false;tab='today';render();main.scrollTop=0}
