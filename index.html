@@ -199,7 +199,7 @@ var cfg=function(dayId,k){var d=DAYS.filter(function(x){return x.id===dayId})[0]
 /* ---------- 저장 ---------- */
 var KEY='ws_shoulder4_v1';
 var S=(function(){
-  var def={logs:{},body:[{d:START,w:57.4,m:26.9,f:16.7}],prefs:{auto:true,sound:true,vib:true,wake:true,bgLock:false},timer:null,diet:{},cardio:{},wt:{},posture:{},goals:{p:120,k:2100,wp:24,wk:120}};
+  var def={logs:{},body:[{d:START,w:57.4,m:26.9,f:16.7}],prefs:{auto:true,sound:true,vib:true,wake:true,bgLock:false,push:false},timer:null,diet:{},cardio:{},wt:{},posture:{},goals:{p:120,k:2100,wp:24,wk:120}};
   try{var r=localStorage.getItem(KEY);if(r){var p=JSON.parse(r);for(var k in def){if(p[k]===undefined)p[k]=def[k]}for(var q in def.prefs){if(p.prefs[q]===undefined)p.prefs[q]=def.prefs[q]}return p}}catch(e){}
   return def;
 })();
@@ -706,9 +706,21 @@ function stopFlash(){if(flash){clearInterval(flash);flash=null}document.title=ba
 function requestWake(){if(!S.prefs.wake)return;try{if(navigator.wakeLock&&!wake){navigator.wakeLock.request('screen').then(function(l){wake=l;l.addEventListener('release',function(){wake=null})}).catch(function(){})}}catch(e){}}
 function toast(msg){var t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(function(){t.hidden=true},2600)}
 
+/* 백그라운드 알림(선택): 아이폰은 백그라운드 웹 앱을 멈추므로, 휴식 시작 때 ntfy.sh에 '몇 초 뒤 보내기'를 예약해요.
+   휴대폰의 ntfy 앱이 그 주제를 구독하면 앱이 꺼져 있어도 알림이 와요. 메시지에는 운동 이름만 들어가요. */
+var NTFY='https://ntfy.sh';var pushIds=[];
+function ntfyTopic(){if(!S.ntfy){var r='';for(var i=0;i<14;i++)r+='abcdefghijkmnpqrstuvwxyz23456789'.charAt(Math.floor(Math.random()*32));S.ntfy='ws-'+r;save()}return S.ntfy}
+function pushOn(){return !!S.prefs.push}
+function pushCancel(){var ids=pushIds;pushIds=[];ids.forEach(function(id){try{fetch(NTFY+'/'+ntfyTopic()+'/'+id,{method:'DELETE'}).catch(function(){})}catch(e){}})}
+function pushSchedule(sec,label,cb){
+  if(!pushOn())return;pushCancel();var d=Math.max(10,Math.round(sec));
+  try{fetch(NTFY+'/',{method:'POST',body:JSON.stringify({topic:ntfyTopic(),title:'휴식 끝 · 다음 운동 시작',message:String(label||'다음 세트').replace(/^다음: /,''),delay:d+'s',priority:5,tags:['muscle']})})
+    .then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(j){if(j&&j.id)pushIds.push(j.id);if(cb)cb(true)})
+    .catch(function(){if(cb)cb(false)})}catch(e){if(cb)cb(false)}
+}
 function startTimer(sec,label){
   ensureAudio();T={end:Date.now()+sec*1000,total:sec,label:label||'휴식',done:false};S.timer=T;save();
-  bgStart(sec);scheduleBeeps(sec);arm();requestWake();stopFlash();pillState();if(sheetKind==='timer')openTimerSheet();
+  bgStart(sec);scheduleBeeps(sec);pushSchedule(sec,T.label);arm();requestWake();stopFlash();pillState();if(sheetKind==='timer')openTimerSheet();
 }
 function arm(){clearTimeout(tmo);if(!T||T.done)return;tmo=setTimeout(check,Math.max(0,T.end-Date.now()))}
 function check(){if(!T||T.done)return;if(Date.now()>=T.end-40)finishTimer();else arm()}
@@ -716,15 +728,15 @@ function finishTimer(){
   T.done=true;S.timer=T;save();
   try{if(S.prefs.vib&&navigator.vibrate)navigator.vibrate([400,150,400,150,700])}catch(e){}
   if(!beepSched&&!bgOn())playNow();
-  sysNotify('휴식 끝 · 다음 운동 시작',T.label.replace(/^다음: /,''));
+  pushIds=[];if(!pushOn())sysNotify('휴식 끝 · 다음 운동 시작',T.label.replace(/^다음: /,''));
   startFlash();pillState();if(sheetKind==='timer')openTimerSheet();
 }
 function adjTimer(d){
   if(!T||T.done)return;T.end+=d*1000;T.total=Math.max(5,T.total+d);
   if(T.end<=Date.now()){finishTimer();return}
-  S.timer=T;save();var lf=(T.end-Date.now())/1000;bgStart(lf);scheduleBeeps(lf);arm();updateTimerUI();
+  S.timer=T;save();var lf=(T.end-Date.now())/1000;bgStart(lf);scheduleBeeps(lf);pushSchedule(lf,T.label);arm();updateTimerUI();
 }
-function stopTimer(){clearTimeout(tmo);cancelBeeps();bgStop();stopFlash();T=null;S.timer=null;save();pillState();if(sheetKind==='timer')openTimerSheet()}
+function stopTimer(){clearTimeout(tmo);cancelBeeps();bgStop();if(T&&!T.done)pushCancel();stopFlash();T=null;S.timer=null;save();pillState();if(sheetKind==='timer')openTimerSheet()}
 
 function pillState(){
   var p=$('#pill');if(!T){p.hidden=true;return}
@@ -768,6 +780,8 @@ function openSettings(){
    switchHTML('vib','진동','안드로이드만 돼요. 아이폰은 지원하지 않아요.')+
    switchHTML('wake','운동 중 화면 켜두기','타이머가 도는 동안 화면이 꺼지지 않게 해요.')+
    '<div class="set-row"><div><b>시스템 알림</b><small id="nstate">'+nt+'</small></div>'+(ns==='default'?'<button class="btn pri" data-act="askNotify">허용</button>':'')+'</div>'+
+   switchHTML('push','백그라운드 푸시 알림 (ntfy)','앱을 나가거나 화면을 잠가도 휴식이 끝나면 알림이 와요. 무료 앱 ntfy가 필요해요.')+
+   (S.prefs.push?'<div class="set-row" style="display:block"><small style="display:block;margin-bottom:6px">1) 앱스토어에서 <b>ntfy</b> 설치 → 2) 오른쪽 위 <b>+</b> → 3) 아래 주제 이름 붙여넣고 Subscribe → 4) 알림 허용</small><div style="display:flex;gap:8px;align-items:center"><code id="ntfyT" style="flex:1;font-size:15px;padding:10px;background:var(--soft);border-radius:10px;user-select:all">'+esc(ntfyTopic())+'</code><button class="btn" data-act="ntfyCopy">복사</button></div><div style="display:flex;gap:8px;margin-top:8px"><button class="btn block" data-act="ntfyTest">10초 뒤 테스트 알림</button></div><small style="display:block;margin-top:6px">주제 이름을 아는 사람은 알림을 볼 수 있으니 공유하지 마세요. 메시지에는 운동 이름만 들어가요.</small></div>':'')+
    '<div class="set-row"><div><b>알림 테스트</b><small>5초 타이머를 시작해요. 시작하고 다른 탭이나 앱으로 넘어가 보세요.</small></div><button class="btn" data-act="testNotify">5초</button></div>'+
    '<div class="set-row"><div><b>기록 모두 지우기</b><small>세트, 식단, 유산소, 체중, 인바디 기록을 지워요.</small></div><button class="btn" data-act="reset" id="resetBtn">지우기</button></div>'+
    '<p class="lead" style="margin-top:12px">폰을 잠그거나 앱을 닫으면 브라우저가 페이지를 멈춰서 알림이 늦을 수 있어요. 기록은 이 기기의 브라우저에 저장돼요.</p>';
@@ -831,10 +845,12 @@ document.addEventListener('click',function(e){
   else if(a==='settings')openSettings();
   else if(a==='closeSheet')closeSheet();
   else if(a==='finish'){var L=getLog(selDay,selDate,true);if(!L.start)L.start=Date.now();if(!L.end)L.end=Date.now();save();render();summarySheet(L,DAYS.filter(function(x){return x.id===selDay})[0])}
-  else if(a==='tog'){var k=t.dataset.k;S.prefs[k]=!S.prefs[k];save();t.setAttribute('aria-checked',String(!!S.prefs[k]));if(k==='wake'&&S.prefs.wake)requestWake();if(k==='bgLock'){setSession();if(T&&!T.done){var lf=(T.end-Date.now())/1000;if(S.prefs.bgLock)bgStart(lf);else bgStop();scheduleBeeps(lf)}}}
+  else if(a==='tog'){var k=t.dataset.k;S.prefs[k]=!S.prefs[k];save();t.setAttribute('aria-checked',String(!!S.prefs[k]));if(k==='wake'&&S.prefs.wake)requestWake();if(k==='push'){if(S.prefs.push)ntfyTopic();openSettings();return}if(k==='bgLock'){setSession();if(T&&!T.done){var lf=(T.end-Date.now())/1000;if(S.prefs.bgLock)bgStart(lf);else bgStop();scheduleBeeps(lf)}}}
   else if(a==='askNotify'){
     try{var r=Notification.requestPermission(function(){});if(r&&r.then)r.then(function(){openSettings()}).catch(function(){openSettings()});else setTimeout(openSettings,300)}catch(err){toast('알림 권한을 요청할 수 없어요')}
   }
+  else if(a==='ntfyCopy'){var tp=ntfyTopic();try{navigator.clipboard.writeText(tp).then(function(){toast('복사했어요')}).catch(function(){toast('주제 이름을 길게 눌러 복사해 주세요')})}catch(err){toast('주제 이름을 길게 눌러 복사해 주세요')}}
+  else if(a==='ntfyTest'){pushSchedule(10,'테스트 알림이에요. 잘 오면 설정 끝!',function(ok){toast(ok?'10초 뒤 ntfy 알림이 와요. 앱을 나가 보세요.':'전송 실패. 인터넷 연결을 확인해 주세요.')})}
   else if(a==='testNotify'){closeSheet();startTimer(5,'알림 테스트');toast('5초 뒤에 울려요. 다른 탭이나 앱으로 넘어가 보세요.')}
   else if(a==='reset'){
     if(t.dataset.arm){S.logs={};S.diet={};S.cardio={};S.wt={};S.posture={};S.body=[{d:START,w:57.4,m:26.9,f:16.7}];stopTimer();save();closeSheet();render();toast('기록을 지웠어요')}
