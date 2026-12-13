@@ -187,7 +187,7 @@ function ctLabel(id){var z=CTYPES.filter(function(x){return x[0]===id})[0];retur
 /* 자세 교정: 라운드 숄더(어깨·윗등)와 전방경사(골반). 스트레칭보다 근력 동작 비중을 높게 */
 var POSTURE={
   warm:[['밴드 풀어파트','2×15','어깨를 내리고 견갑을 모으며 밴드를 벌려요.'],['월 엔젤','2×10','머리·등·허리를 벽에 붙이고 팔을 위아래로 천천히 움직여요.'],['흉추 신전','8회','폼롤러나 벤치 위에서 윗등을 천천히 펴요.']],
-  cool:[['데드버그','2×8 (양쪽)','허리를 바닥에 붙이고 팔과 다리를 번갈아 뻗어요.'],['글루트 브릿지','2×12','엉덩이를 2초 조이고 갈비뼈를 내려요.'],['장요근 스트레칭','30초×2 (양쪽)','무릎을 꿇고 꼬리뼈를 말아 엉덩이를 조인 채 앞으로 체중을 실어요.'],['소흉근 스트레칭','30초×2 (양쪽)','문틀에 팔꿈치를 대고 가슴을 앞으로 내밀어요.']]
+  cool:[['데드버그','2×8 (양쪽)','허리를 바닥에 붙인 채 반대쪽 팔과 다리를 천천히 뻗어요. 허리가 뜨면 범위를 줄여요.'],['리버스 크런치','3×10–15','무릎을 90도로 들고, 꼬리뼈를 말아 골반을 가슴 쪽으로 올려요. 다리를 던지지 말고 아랫배로 천천히.'],['RKC 플랭크','3×20초','팔꿈치와 발끝을 서로 당기듯 힘주고, 엉덩이를 조이고 꼬리뼈를 말아요. 허리가 처지면 바로 쉬어요.'],['사이드 플랭크','2×20초 (양쪽)','어깨 아래 팔꿈치, 머리부터 발까지 일직선. 옆구리가 처지지 않게 골반을 밀어 올려요.'],['장요근 스트레칭','30초×2 (양쪽)','무릎을 꿇고 꼬리뼈를 말아 엉덩이를 조인 채 앞으로 체중을 실어요.'],['소흉근 스트레칭','30초×2 (양쪽)','문틀에 팔꿈치를 대고 가슴을 앞으로 내밀어요.']]
 };
 var BRACE_TIP='교정 보호대는 자세 알림용 보조 도구예요. 앉아 있을 때 하루 15~30분에서 시작해 1~2시간 이내로, 운동·수면 중엔 빼고, 팔이나 겨드랑이가 저리면 바로 풀어요. 교정은 위 동작들이 해요.';
 var FSTEP={egg:1,breast:50,thigh:50,whey:1};
@@ -286,8 +286,8 @@ function cardioCard(date,key){
 function postureCard(date,kind){
   var items,title,meta;
   if(kind==='warm'){items=POSTURE.warm;title='자세 워밍업 5분';meta='운동 전 · 어깨와 윗등'}
-  else if(kind==='cool'){items=POSTURE.cool;title='골반·가슴 마무리 6분';meta='운동 후 · 골반과 가슴 앞쪽'}
-  else{items=POSTURE.warm.concat(POSTURE.cool);title='자세 교정 11분';meta='휴식일 · 어깨, 윗등, 골반'}
+  else if(kind==='cool'){items=POSTURE.cool;title='복근 + 마무리 스트레칭 10분';meta='운동 후 · 복근, 골반과 가슴 앞쪽'}
+  else{items=POSTURE.warm.concat(POSTURE.cool);title='자세 교정 + 복근 15분';meta='휴식일 · 어깨, 윗등, 복근, 골반'}
   var k=date+'|'+kind,dn=S.posture[k];
   return '<section class="ex"><div class="exh"><div><h3>'+title+'</h3><p class="meta">'+meta+'</p></div></div><details><summary>'+items.length+'가지 동작 보기</summary><ul class="pl">'+
     items.map(function(i){return '<li><b>'+esc(i[0])+'</b><span>'+esc(i[1])+'</span><small>'+esc(i[2])+'</small></li>'}).join('')+'</ul></details>'+
